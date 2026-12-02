@@ -44,8 +44,10 @@ ask() { # ask "question" default -> echoes answer
 is_yes() { case "$1" in y|Y|yes|YES|Yes|1) return 0;; *) return 1;; esac; }
 
 fetch() { # fetch URL DEST
-  if command -v curl >/dev/null 2>&1; then curl -fsSL --retry 3 -o "$2" "$1"
-  elif command -v wget >/dev/null 2>&1; then wget -q -O "$2" "$1"
+  if command -v curl >/dev/null 2>&1; then
+    curl -fsSL --connect-timeout 15 --speed-limit 1 --speed-time 30 --retry 3 --retry-max-time 120 -o "$2" "$1"
+  elif command -v wget >/dev/null 2>&1; then
+    wget -q --timeout=30 --tries=4 -O "$2" "$1"
   else die "need curl or wget"; fi
 }
 
@@ -71,21 +73,30 @@ else
   step "Node.js 20+ not found: downloading portable Node.js v$NODE_VERSION ($os-$arch) into $HOME_DIR/node"
   command -v tar >/dev/null 2>&1 || die "need tar"
   tmp=$(mktemp -d)
+  trap 'rm -rf "$tmp"' 0
   name="node-v$NODE_VERSION-$os-$arch"
-  fetch "https://nodejs.org/dist/v$NODE_VERSION/$name.tar.gz" "$tmp/node.tgz" || die "could not download Node.js (check your connection or install Node 20+ yourself)"
-  if fetch "https://nodejs.org/dist/v$NODE_VERSION/SHASUMS256.txt" "$tmp/SHASUMS256.txt" 2>/dev/null; then
-    want=$(grep " $name.tar.gz\$" "$tmp/SHASUMS256.txt" | cut -d' ' -f1)
-    if command -v sha256sum >/dev/null 2>&1; then got=$(sha256sum "$tmp/node.tgz" | cut -d' ' -f1); else got=$(shasum -a 256 "$tmp/node.tgz" | cut -d' ' -f1); fi
-    [ -n "$want" ] && [ "$want" = "$got" ] || die "Node.js checksum mismatch"
-    say "  ${D}checksum ok${N}"
+  node_dist="https://nodejs.org/dist/v$NODE_VERSION"
+  fetch "$node_dist/SHASUMS256.txt" "$tmp/SHASUMS256.txt" || die "could not download Node.js checksums (check your connection or install Node 20+ yourself)"
+  want=$(awk -v file="$name.tar.gz" '$2 == file {print $1}' "$tmp/SHASUMS256.txt")
+  [ -n "$want" ] || die "Node.js archive is missing from the checksum manifest"
+  fetch "$node_dist/$name.tar.gz" "$tmp/node.tgz" || die "could not download Node.js (check your connection or install Node 20+ yourself)"
+  if command -v sha256sum >/dev/null 2>&1; then
+    sum=$(sha256sum "$tmp/node.tgz") || die "could not calculate Node.js archive checksum"
+  elif command -v shasum >/dev/null 2>&1; then
+    sum=$(shasum -a 256 "$tmp/node.tgz") || die "could not calculate Node.js archive checksum"
+  else
+    die "need sha256sum or shasum to verify the Node.js archive"
   fi
+  [ "$want" = "${sum%% *}" ] || die "Node.js checksum mismatch"
+  say "  ${D}checksum ok${N}"
+  tar -xzf "$tmp/node.tgz" -C "$tmp" || die "could not extract the Node.js archive"
+  node_ok "$tmp/$name/bin/node" || die "portable Node.js does not run on this system"
   mkdir -p "$HOME_DIR"
   rm -rf "$HOME_DIR/node"
-  tar -xzf "$tmp/node.tgz" -C "$tmp"
   mv "$tmp/$name" "$HOME_DIR/node"
   rm -rf "$tmp"
+  trap - 0
   NODE="$HOME_DIR/node/bin/node"
-  node_ok "$NODE" || die "portable Node.js does not run on this system"
 fi
 NODE_BIN_DIR=$(dirname "$NODE")
 NPM="$NODE_BIN_DIR/npm"
