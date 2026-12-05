@@ -1,6 +1,6 @@
 <div align="center">
 
-<img src="docs/banner.svg" alt="hamyad (هم‌یاد): one shared memory for every AI on your project" width="100%">
+<a href="https://mrzroot.github.io/hamyad/"><picture><source media="(prefers-color-scheme: dark)" srcset=".github/assets/mrz-banner-dark.svg"><img src=".github/assets/mrz-banner-light.svg" alt="hamyad (هم‌یاد): one shared memory for every AI on your project" width="100%"></picture></a>
 
 # hamyad · هم‌یاد
 
